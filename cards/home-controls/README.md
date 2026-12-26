@@ -36,6 +36,8 @@ actions:
 
 `entities` is an ordered list of entity IDs or objects with `entity`, optional `name` and `icon`. Supported domains: `climate`, `cover`, `light`, `fan`, `switch`, `input_boolean`, `number`, `input_number`. No required thermostat or cover. Add any number of supported entities in any order. Optional title and confirmation follow the action card.
 
+Curtains (`device_class: curtain`) show horizontal open and close arrows with Stop in the middle. Other covers retain up/down arrows. With `confirmation: true`, enable **Skip confirmation for curtains** (`skip_curtain_confirmation: true`) to operate curtains directly while still confirming thermostat changes and other commands. This exception is off by default.
+
 Controls derive from actual capabilities: thermostat single setpoint up/down, cover open/stop/close and position, dimmable light brightness, fan speed, on/off and bounded numeric increments. Setpoints respect source steps and limits. Range-only thermostats use native more-info rather than guessing a single target. Fan power buttons require the respective feature bits. Unsupported controls are unavailable; clicking the entity identity opens native more-info for remaining features. This is not a complete replacement for every domain's native more-info dialog (HVAC modes/presets, fan oscillation and cover tilt are not inline controls).
 
 No optimistic device-state changes; buttons show actual HA state. Requests are guarded against duplicates while pending, errors are shown inline. Unavailable data displays explicitly and never becomes zero.

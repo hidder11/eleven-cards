@@ -9,6 +9,7 @@ export function controlItemState(domain,state){
 
 // Only fixed geometry enters SVG; caller-provided icons use escaped HA markup.
 export function controlItemIcon(domain,state,status,customIcon){
+ if(!customIcon&&domain==='cover'&&state?.attributes?.device_class==='curtain')customIcon=state.state==='closed'?'mdi:curtains-closed':'mdi:curtains';
  if(customIcon)return `<span class="item-state-icon" aria-hidden="true"><ha-icon icon="${uiEscape(customIcon)}"></ha-icon></span>`;
  const parts=[],active=['active','moving','heating','cooling'].includes(status);
  const add=(tag,attrs)=>parts.push(`<${tag} ${Object.entries(attrs).map(([key,value])=>`${key}="${uiEscape(value)}"`).join(' ')}></${tag}>`);
@@ -44,6 +45,7 @@ export const controlsPresentationStyles=`
 .device[data-item-state=unavailable] .item-state-icon{color:var(--disabled-text-color,var(--secondary-text-color));background:transparent}
 .device-controls{display:flex;align-items:center;justify-content:flex-end;box-sizing:border-box;max-width:none;width:100%;min-width:0;padding:0;margin:0;gap:6px;flex-wrap:nowrap;overflow:visible}
 .device-controls .target{order:0;flex:0 0 64px;width:64px;min-width:64px;max-width:64px;margin:0;text-align:center;white-space:nowrap;font-size:17px;font-weight:600;line-height:20px;font-variant-numeric:tabular-nums}
+.device[data-domain=cover]:has([icon="mdi:arrow-expand-horizontal"]) .identity :is(span,small){line-height:1.4}
 .device-controls .toggle{flex:none}.power-icon{width:19px;height:19px;pointer-events:none}
 .device:has(.level){grid-template-columns:minmax(0,1fr) minmax(0,calc(var(--control-width) - 52px)) 44px}.device:has(.level) .device-controls{display:contents}.device:has(.level) .level{grid-column:2}.device:has(.level) .toggle{grid-column:3}
 .level{display:flex;box-sizing:border-box;flex-direction:row-reverse;flex:1 1 auto;min-width:0;gap:8px;padding:0;margin:0}.level input{flex:1;width:0;min-width:44px;max-width:100%;border-radius:6px}.level output{flex:none;min-width:38px;text-align:end;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.5}

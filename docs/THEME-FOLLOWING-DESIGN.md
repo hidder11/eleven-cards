@@ -1,5 +1,8 @@
 # Theme-following cards — approved local scope
 
+## Controls — curtain commands
+For covers with `device_class: curtain`, use outward arrows, a stop square and inward arrows. Use localized names for tooltips and screen readers, not visible button text. Preserve custom icons, service targets and capability checks. Other covers keep vertical arrows. The optional `skip_curtain_confirmation` exception applies only to curtain open, stop and close requests.
+
 ## Auto — full-width progress refinement (current user request)
 Keep the approved percentage/image 1:2 hero and adjacent status/odometer. Move the percentage track outside the left hero cell into a separate full-content-width row below the complete hero, before the readings. Use a quiet rounded track with theme-owned well depth; retain configured functional fill colors and battery-style variants without glow or animation. No extra badge/label or change in card behavior. Plan: capture dirty-entry hashes; add failing served geometry regression; change regular Auto only; rebuild Car and collection only; test real gallery at 320/390/1280, native/Material light/dark and enlarged text, percentage extremes/unavailable; inspect screenshots and read back served bytes. EVCC, other approved cards, theme and HA remain unchanged. Styling is proposed until user approval.
 
