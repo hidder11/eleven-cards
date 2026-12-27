@@ -6,12 +6,14 @@ Standalone shopping/to-do list with the compact Eleven look: a single surface, 1
 type: custom:eleven-shopping-card
 entity: todo.shopping_list
 title: Boodschappen
+group_by_department: true
 ```
 
 `entity` is required and must belong to `todo`. Any compatible provider works. `title` is optional and otherwise uses the entity's friendly name. Shopping is included in the root `dist/eleven-cards.js` collection; follow the [collection installation instructions](../../README.md#installation). Alternatively, install only this card's `dist/eleven-shopping-card.js` as a JavaScript module resource. Choose one method; do not add the standalone resource alongside the collection. Installing does not alter dashboard configuration.
 
 ## Daily use
 
+- Enable **Automatisch indelen per winkelafdeling / Automatically group by store department** in the visual editor (or `group_by_department: true` in YAML). The card recognizes common Dutch and English product names locally and puts unchecked items in store departments; it never asks you to pick a category. Unrecognized items stay under **Overig / Other**. The setting is off by default, applies only to this card, and does not change item names or data in Home Assistant or Mealie.
 - Add using the input and Enter or the plus button. The input clears immediately and stays focused; you can type the next product while requests run in FIFO order in the background.
 - Pending products appear as normal rows with quiet saving metadata. A failed product stays visible with its error and an explicit Retry button; other queued products continue. No automatic retry is attempted because an uncertain acknowledgement could duplicate a saved product.
 - Keep the page open while products are saving: this is a browser-local queue, not a durable server-side worker. Entity/connection changes clear visible jobs; already queued writes retain their original target.
@@ -19,10 +21,10 @@ title: Boodschappen
 - Select an item's name to open the inline editor. Save or Enter submits; Cancel/Escape returns to the item.
 - Delete from the inline editor. Delete-only providers expose a direct Delete button.
 - Clear completed items using **Afgevinkt wissen / Clear completed**, followed by explicit confirmation.
-- Use the header reorder button, then up/down controls. This is touch- and keyboard-accessible rather than drag-only. Items keep provider order within the active/completed groups.
+- Use the header reorder button, then up/down controls. This is touch- and keyboard-accessible rather than drag-only. If grouping is enabled, reorder mode temporarily shows the provider order without departments. Within each department, items retain their provider order.
 - Description, due date and due datetime fields appear only when supported by the provider. Dates and datetimes may be cleared. Datetimes use the browser's local timezone and are sent in ISO UTC. Descriptions render as safe plain text, not executable HTML or markdown.
 
-Capabilities follow HA `supported_features`: create=1, delete=2, update=4, move=8, date=16, datetime=32, description=64. Read-only lists remain readable. The visual editor uses HA's native `ha-form` todo entity selector and optional title; the card appears in custom-card discovery.
+Capabilities follow HA `supported_features`: create=1, delete=2, update=4, move=8, date=16, datetime=32, description=64. Read-only lists remain readable. The visual editor uses HA's native `ha-form` for selection and settings; the card appears in custom-card discovery.
 
 ## Build and verify (isolated)
 
