@@ -41,9 +41,9 @@ class BrowserTests(unittest.TestCase):
         if source.exists(): self.page.add_script_tag(content=source.read_text())
     def tearDown(self):
         self.page.close()
-    def mount(self, before=''):
+    def mount(self, before='', **config):
         self.page.evaluate(before or 'void 0')
-        self.page.evaluate("window.card=document.createElement('eleven-shopping-card'); if(card.setConfig)card.setConfig({type:'custom:eleven-shopping-card',entity:'todo.test'});card.hass=h;document.body.append(card)")
+        self.page.evaluate("config=>{window.card=document.createElement('eleven-shopping-card'); if(card.setConfig)card.setConfig({type:'custom:eleven-shopping-card',entity:'todo.test',...config});card.hass=h;document.body.append(card)}", config)
         self.card=self.page.locator('eleven-shopping-card')
     def test_subscription(self):
         self.mount()
@@ -55,8 +55,116 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('unsubs'),1)
         self.assertEqual(self.errors,[])
 
-    def test_mobile_inputs_stay_attached_during_live_updates(self):
+    def test_mobile_departments_are_automatic_and_keep_the_original_product_names(self):
+        self.page.set_viewport_size({'width':320,'height':920})
+        self.mount("""items.push(...[
+            ['d','Zelfbedachte mix'],['e','2 × halfvolle melk 1L'],['f','Crème fraîche'],
+            ['g','Pindakaas'],['h','Diepvries spinazie'],['i','Tomaten in blik'],['j','Cherrytomaten'],
+            ['k','Croissants met kaas'],['l','Plantaardige havermelk'],['m','Watermeloen'],['n','Kippenfilet'],
+            ['o','Tandpasta'],['p','Vuilniszakken'],['q','Hondenvoer'],['r','Appelsap']
+        ].map(([uid,summary])=>({uid,summary,status:'needs_action'})))""", group_by_department=True)
+        expected = {
+            'Groente & fruit':['Tomaten','Cherrytomaten','Watermeloen'],
+            'Brood & gebak':['Volkoren brood','Croissants met kaas'],
+            'Vlees, vis & vega':['Kippenfilet'],
+            'Zuivel & eieren':['2 × halfvolle melk 1L','Crème fraîche','Plantaardige havermelk'],
+            'Voorraadkast':['Pindakaas','Tomaten in blik'],
+            'Dranken':['Appelsap'],
+            'Diepvries':['Diepvries spinazie'],
+            'Verzorging':['Tandpasta'],
+            'Huishouden':['Vuilniszakken'],
+            'Huisdieren':['Hondenvoer'],
+            'Overig':['Zelfbedachte mix'],
+        }
+        expect(self.card.get_by_role('heading', name='Groente & fruit', exact=True)).to_be_visible(timeout=1000)
+        self.assertEqual(self.card.get_by_role('heading', level=3).all_text_contents(), [*expected, 'Afgevinkt · 1'])
+        for label, names in expected.items():
+            rows = self.card.get_by_role('region', name=label, exact=True).get_by_role('checkbox')
+            self.assertEqual(rows.evaluate_all("nodes=>nodes.map(node=>node.getAttribute('aria-label'))"), names)
+        self.assertEqual(self.card.get_by_role('checkbox', name='Koffie', exact=True).count(), 1)
+        self.assertTrue(self.card.evaluate('el=>el.scrollWidth===el.clientWidth && el.shadowRoot.querySelector("ha-card").scrollWidth===el.clientWidth'))
+        self.assertTrue(self.card.locator('.check').evaluate_all('nodes=>nodes.every(node=>node.offsetWidth>=44 && node.offsetHeight>=44)'))
+        self.assertEqual(self.page.evaluate('calls'), [])
+        self.card.screenshot(path=EVIDENCE/'departments-320-light.png')
+        self.assertEqual(self.errors,[])
+
+    def test_department_matches_the_product_not_its_brand_or_an_ingredient(self):
+        self.mount("""items=[
+            'Bolletje beschuit','Bolletje crackers','tomato ketchup','apple cider vinegar','milk chocolate','cream crackers',
+            'Wit bolletje','Croissants met kaas','Frozen pizza','Diepvries doperwten','Frozen rugzak','Apple AirTag','Apple','Tomaat in blik'
+        ].map((summary,index)=>({uid:String(index),summary,status:'needs_action'}))""", group_by_department=True)
+        expected={
+            'Voorraadkast':['Bolletje beschuit','Bolletje crackers','tomato ketchup','apple cider vinegar','milk chocolate','cream crackers','Tomaat in blik'],
+            'Brood & gebak':['Wit bolletje','Croissants met kaas'],
+            'Diepvries':['Frozen pizza','Diepvries doperwten'],
+            'Groente & fruit':['Apple'],
+            'Overig':['Frozen rugzak','Apple AirTag'],
+        }
+        for label,names in expected.items():
+            rows=self.card.get_by_role('region',name=label,exact=True).get_by_role('checkbox')
+            expect(rows).to_have_count(len(names))
+            self.assertEqual(rows.evaluate_all("nodes=>nodes.map(node=>node.getAttribute('aria-label'))"),names)
+        self.assertEqual(self.errors,[])
+
+    def test_grouped_view_tracks_add_rename_and_check_without_changing_provider_data(self):
+        self.mount("""h.locale.language='en';h.callService=(...args)=>{
+            calls.push(args);return new Promise(resolve=>window.finish=resolve)
+        };void 0""", group_by_department=True)
+        bread=self.card.get_by_role('region',name='Bakery',exact=True)
+        produce=self.card.get_by_role('region',name='Fruit & vegetables',exact=True)
+        dairy=self.card.get_by_role('region',name='Dairy & eggs',exact=True)
+        draft=self.card.get_by_role('textbox',name='New item')
+        draft.fill('2 × oat milk');draft.press('Enter')
+        expect(draft).to_be_focused()
+        expect(self.card.get_by_text('Saving…',exact=True)).to_be_visible()
+        expect(dairy).to_have_count(0)
+        self.assertEqual(self.page.evaluate('calls[0]'),['todo','add_item',{'item':'2 × oat milk'},{'entity_id':'todo.test'}])
+        self.page.evaluate("items.push({uid:'d',summary:'2 × oat milk',status:'needs_action'});push();finish()")
+        expect(dairy.get_by_role('checkbox',name='2 × oat milk')).to_be_visible()
+        expect(self.card.get_by_text('Saving…',exact=True)).to_have_count(0)
+        expect(draft).to_be_focused()
+        bread.get_by_role('button',name='Edit Volkoren brood').click()
+        edit=self.card.get_by_role('textbox',name='Item',exact=True)
+        edit.fill('<b>Carrots</b>')
+        self.page.evaluate('push()')
+        expect(edit).to_be_focused()
+        expect(edit).to_have_value('<b>Carrots</b>')
+        edit.press('Enter')
+        self.assertEqual(self.page.evaluate('calls.at(-1)'),['todo','update_item',{'item':'a','rename':'<b>Carrots</b>'},{'entity_id':'todo.test'}])
+        self.page.evaluate("items[0].summary='<b>Carrots</b>';push();finish()")
+        expect(bread).to_have_count(0)
+        expect(produce.get_by_text('<b>Carrots</b>',exact=True)).to_be_visible()
+        expect(produce.locator('b')).to_have_count(0)
+        expect(produce.get_by_role('button',name='Edit <b>Carrots</b>')).to_be_focused()
+        check=dairy.get_by_role('checkbox',name='2 × oat milk')
+        check.click();expect(check).not_to_be_checked()
+        self.assertEqual(self.page.evaluate('calls.at(-1)'),['todo','update_item',{'item':'d','status':'completed'},{'entity_id':'todo.test'}])
+        self.page.evaluate("items.at(-1).status='completed';push();finish()")
+        expect(dairy).to_have_count(0)
+        expect(self.card.get_by_role('checkbox',name='2 × oat milk')).to_be_checked()
+        expect(self.card.get_by_role('heading',name='Completed · 2')).to_be_visible()
+        self.assertEqual(self.errors,[])
+
+    def test_grouping_is_optional_and_reorder_temporarily_uses_provider_order(self):
         self.mount()
+        check_names=lambda: self.card.get_by_role('checkbox').evaluate_all("nodes=>nodes.map(node=>node.getAttribute('aria-label'))")
+        self.assertEqual(check_names(),['Volkoren brood','Tomaten','Koffie'])
+        self.page.evaluate("card.setConfig({entity:'todo.test',group_by_department:true})")
+        self.assertEqual(check_names(),['Tomaten','Volkoren brood','Koffie'])
+        self.card.get_by_role('button',name='Volgorde wijzigen').click()
+        self.assertEqual(check_names(),['Volkoren brood','Tomaten','Koffie'])
+        expect(self.card.get_by_role('region',name='Groente & fruit')).to_have_count(0)
+        self.card.get_by_role('button',name='Omhoog: Tomaten').click()
+        self.assertEqual(self.page.evaluate('calls.at(-1)'),{'type':'todo/item/move','entity_id':'todo.test','uid':'b'})
+        self.card.get_by_role('button',name='Klaar met volgorde').click()
+        self.assertEqual(check_names(),['Tomaten','Volkoren brood','Koffie'])
+        self.page.evaluate("card.setConfig({entity:'todo.test',group_by_department:false})")
+        self.assertEqual(check_names(),['Volkoren brood','Tomaten','Koffie'])
+        self.assertEqual(self.page.evaluate('subs.length'),1)
+        self.assertEqual(self.errors,[])
+
+    def test_mobile_inputs_stay_attached_while_departments_appear_and_disappear(self):
+        self.mount(group_by_department=True)
         self.page.set_viewport_size({'width':390,'height':740})
         draft=self.card.get_by_role('textbox',name='Nieuw product')
         draft.tap();draft.fill('Halfvolle melk')
@@ -71,7 +179,7 @@ class BrowserTests(unittest.TestCase):
                     if(node===originalInput||node.contains?.(originalInput))removals.push(true);
             });
             inputObserver.observe(card.shadowRoot,{subtree:true,childList:true});
-            for(let i=0;i<20;i++){card.hass={...h};items[0].summary='Brood '+i;push();}
+            for(let i=0;i<20;i++){card.hass={...h};items[0].summary=(i%2?'Brood ':'Melk ')+i;push();}
         }''')
         result=self.page.evaluate('''() => ({same:card.shadowRoot.querySelector('[data-key="add"]')===originalInput,
             focused:card.shadowRoot.activeElement===originalInput,blur:focusLosses,removed:removals.length,
@@ -223,8 +331,11 @@ class BrowserTests(unittest.TestCase):
         self.page.evaluate("async()=>{window.editor=await card.constructor.getConfigElement();editor.setConfig({type:'custom:eleven-shopping-card',entity:'todo.test',title:'Mijn lijst'});editor.hass=h;document.body.append(editor);editor.addEventListener('config-changed',e=>window.changed=e.detail.config)}")
         form=self.page.locator('eleven-shopping-card-editor ha-form')
         self.assertEqual(form.evaluate('(f)=>f.schema[0].selector.entity.domain'),'todo')
+        self.assertEqual(form.evaluate("f=>f.schema.find(s=>s.name==='group_by_department')?.selector"),{'boolean':{}})
         self.page.evaluate("editor.shadowRoot.querySelector('eleven-shopping-card-editor').shadowRoot.querySelector('ha-form').dispatchEvent(new CustomEvent('value-changed',{detail:{value:{entity:'todo.other',title:'Andere lijst'}}}))")
         self.assertEqual(self.page.evaluate('changed'),{'type':'custom:eleven-shopping-card','entity':'todo.other','title':'Andere lijst'})
+        form.evaluate("f=>f.dispatchEvent(new CustomEvent('value-changed',{detail:{value:{group_by_department:true}}}))")
+        self.assertIs(self.page.evaluate('changed.group_by_department'),True)
         self.assertTrue(self.page.evaluate("(()=>{try{card.setConfig({entity:'sensor.invalid'});return false}catch{return true}})()"))
         self.assertEqual(self.errors,[])
 
